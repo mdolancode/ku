@@ -1,0 +1,94 @@
+/*
+ * Kū color themes.
+ *
+ * Exactly five themes, selected via <html data-theme="...">. Each theme only
+ * defines four base colors; every other token (borders, zebra rows, selection,
+ * muted text) is derived from them below so the table stays low-glare and the
+ * accent is reserved for waveforms, active chips, and primary actions.
+ *
+ * The `.theme-swatch[data-theme-id]` selectors let the top-bar switcher render
+ * each theme's own colors without duplicating hex values in TypeScript.
+ */
+
+/* 1. Club Dark (default) */
+:root,
+[data-theme="club-dark"],
+.theme-swatch[data-theme-id="club-dark"] {
+  --bg: #121417;
+  --surface: #1a1d23;
+  --fg: #f1f5f9;
+  --accent: #00d8ff;
+  --accent-fg: #031a20;
+  color-scheme: dark;
+}
+
+/* 2. Daylight Studio */
+[data-theme="daylight-studio"],
+.theme-swatch[data-theme-id="daylight-studio"] {
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --fg: #0f172a;
+  --accent: #2563eb;
+  --accent-fg: #ffffff;
+  color-scheme: light;
+}
+
+/* 3. Midnight Ultraviolet */
+[data-theme="midnight-ultraviolet"],
+.theme-swatch[data-theme-id="midnight-ultraviolet"] {
+  --bg: #110d1c;
+  --surface: #1b142e;
+  --fg: #f3e8ff;
+  --accent: #a855f7;
+  --accent-fg: #110d1c;
+  color-scheme: dark;
+}
+
+/* 4. Afterhours Sunset */
+[data-theme="afterhours-sunset"],
+.theme-swatch[data-theme-id="afterhours-sunset"] {
+  --bg: #181214;
+  --surface: #241a1d;
+  --fg: #fff7ed;
+  --accent: #f97316;
+  --accent-fg: #1f0f05;
+  color-scheme: dark;
+}
+
+/* 5. Pioneer Amber */
+[data-theme="pioneer-amber"],
+.theme-swatch[data-theme-id="pioneer-amber"] {
+  --bg: #0e0e10;
+  --surface: #18181b;
+  --fg: #fafafa;
+  --accent: #f59e0b;
+  --accent-fg: #1a1203;
+  color-scheme: dark;
+}
+
+/* Derived tokens, resolved per element so swatches get their own values. */
+:root,
+[data-theme],
+.theme-swatch {
+  --surface-2: color-mix(in srgb, var(--surface), var(--fg) 7%);
+  --muted: color-mix(in srgb, var(--fg) 58%, var(--bg));
+  --line: color-mix(in srgb, var(--fg) 13%, var(--bg));
+  --row-alt: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  --row-hover: color-mix(in srgb, var(--fg) 7%, var(--bg));
+  --row-selected: color-mix(in srgb, var(--accent) 17%, var(--bg));
+}
+
+/* Expose the tokens as Tailwind utilities (bg-bg, text-fg, border-line, ...). */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-row-alt: var(--row-alt);
+  --color-row-hover: var(--row-hover);
+  --color-row-selected: var(--row-selected);
+}

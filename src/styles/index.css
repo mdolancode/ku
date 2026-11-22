@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@import "./themes.css";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--fg);
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    /* App chrome is not selectable text; inputs re-enable it below. */
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex h-7 items-center justify-center gap-1.5 rounded-md border border-line bg-surface-2 px-2.5 text-xs font-medium whitespace-nowrap text-fg transition-colors hover:border-accent/70 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line;
+  }
+
+  .btn-primary {
+    @apply border-accent bg-accent text-accent-fg hover:border-accent hover:bg-accent/90 disabled:hover:border-accent;
+  }
+
+  .field-input {
+    @apply h-7 min-w-0 rounded-md border border-line bg-bg px-2 text-xs text-fg placeholder:text-muted focus:border-accent focus:outline-none;
+  }
+
+  .chip {
+    @apply inline-flex h-6 items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 text-xs text-fg transition-colors hover:border-accent/70;
+  }
+
+  .chip[aria-pressed="true"] {
+    @apply border-accent bg-accent text-accent-fg;
+  }
+
+  .chip[data-partial="true"] {
+    @apply border-accent text-accent;
+  }
+}
