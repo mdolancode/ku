@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { mockBeatportMatch, type BeatportMatch } from "../lib/beatportMock";
 import {
   FIELD_LABELS,
-  isOverwriteField,
+  OVERWRITE_FIELDS,
   type OverwriteFlags,
   type Track,
   type TrackFields,
@@ -11,7 +11,6 @@ import {
 
 type DiffField = keyof BeatportMatch;
 
-const DIFF_FIELDS: readonly DiffField[] = ["genre", "label", "mix", "bpm", "key", "releaseDate"];
 const GRID = "grid grid-cols-[3.5rem_5.5rem_1fr_1fr] items-center gap-x-2 px-2 py-1.5";
 
 interface BeatportDrawerProps {
@@ -22,13 +21,12 @@ interface BeatportDrawerProps {
 }
 
 /**
- * Blank-first: a field can only be updated when the file's value is empty, or
- * when the user ticked that column's overwrite checkbox in the table header.
- * Mix Name / Release Date have no header checkbox, so they are blank-only.
+ * Blank-First Protection: a field can only be updated when the file's value is
+ * empty, or when the user ticked that column's overwrite checkbox in the table
+ * header (all four start unchecked).
  */
-function canUpdate(field: DiffField, current: string, overwrite: OverwriteFlags): boolean {
-  if (current.trim() === "") return true;
-  return isOverwriteField(field) && overwrite[field];
+function canUpdate(current: string, overwriteAllowed: boolean): boolean {
+  return current.trim() === "" || overwriteAllowed;
 }
 
 export function BeatportDrawer({ track, overwrite, onApply, onClose }: BeatportDrawerProps) {
@@ -38,11 +36,11 @@ export function BeatportDrawer({ track, overwrite, onApply, onClose }: BeatportD
 
   const rows = useMemo(
     () =>
-      DIFF_FIELDS.map((field) => ({
+      OVERWRITE_FIELDS.map((field) => ({
         field,
         current: track[field],
         suggested: match[field],
-        allowed: canUpdate(field, track[field], overwrite),
+        allowed: canUpdate(track[field], overwrite[field]),
         differs: match[field] !== track[field],
       })),
     [track, match, overwrite],
@@ -138,6 +136,9 @@ export function BeatportDrawer({ track, overwrite, onApply, onClose }: BeatportD
             </div>
           ))}
         </div>
+        <p className="mt-2 text-[11px] text-muted">
+          Changes are staged only. Nothing is written until you click Write Tags.
+        </p>
       </div>
 
       <div className="mt-auto flex justify-end gap-2 border-t border-line p-3">

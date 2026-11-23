@@ -23,6 +23,17 @@ export function getStoredTheme(): ThemeId {
   return isThemeId(stored) ? stored : DEFAULT_THEME;
 }
 
+/** Resolves a CSS variable (e.g. `--accent`) to a concrete color wavesurfer's canvas can use. */
+export function readCssColor(variable: string): string {
+  const probe = document.createElement("span");
+  probe.style.color = `var(${variable})`;
+  probe.style.display = "none";
+  document.documentElement.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  return resolved;
+}
+
 export function applyTheme(theme: ThemeId): void {
   document.documentElement.dataset.theme = theme;
 }

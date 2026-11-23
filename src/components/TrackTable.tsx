@@ -26,13 +26,23 @@ const GRID_COLUMNS =
 interface TrackTableProps {
   library: Library;
   tracks: readonly Track[];
+  /** A folder scan is in progress. */
+  loading: boolean;
+  /** A library folder has been chosen (so an empty table means "no audio found"). */
+  hasFolder: boolean;
+}
+
+function emptyMessage(loading: boolean, hasFolder: boolean): string {
+  if (loading) return "Scanning your library…";
+  if (!hasFolder) return "Choose a library folder to see your tracks.";
+  return "No MP3, AIFF, FLAC, WAV or M4A files found in this folder.";
 }
 
 /**
  * Windowed table: only rows in (and near) the viewport are mounted, using
  * fixed-height rows, so libraries with thousands of tracks stay fast.
  */
-export function TrackTable({ library, tracks }: TrackTableProps) {
+export function TrackTable({ library, tracks, loading, hasFolder }: TrackTableProps) {
   const [editing, setEditing] = useState<EditingCell | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState({ height: 600, scrollTop: 0 });
@@ -107,6 +117,12 @@ export function TrackTable({ library, tracks }: TrackTableProps) {
                 ))}
               </div>
             ))}
+
+            {rows.length === 0 && (
+              <div role="status" className="px-4 py-16 text-center text-sm text-muted">
+                {emptyMessage(loading, hasFolder)}
+              </div>
+            )}
 
             <div
               role="rowgroup"

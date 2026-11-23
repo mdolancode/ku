@@ -1,6 +1,7 @@
 export const STORAGE_KEYS = {
   theme: "ku.theme",
-  folder: "ku.libraryFolder",
+  lastFolder: "ku.lastFolder",
+  knownFiles: "ku.knownFiles.v1",
   tagGroups: "ku.tagGroups.v1",
 } as const;
 

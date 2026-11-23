@@ -1,51 +1,44 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import type { EngineRecord, FileUpdate } from "../lib/engine";
 import { appendTag, formatTag } from "../lib/comments";
 import {
   FIELD_KEYS,
-  NO_OVERWRITE,
-  pickFields,
+  DEFAULT_OVERWRITE,
   type FieldKey,
   type OverwriteField,
   type OverwriteFlags,
   type Track,
   type TrackFields,
 } from "../types";
+import {
+  applyRecords,
+  applyScan,
+  buildUpdates,
+  dirtyFieldKeys,
+  EMPTY_CORE,
+  type LibraryCore,
+} from "./libraryCore";
 
 export interface SelectModifiers {
   shift: boolean;
   toggle: boolean;
 }
 
-type FieldSnapshot = Record<string, TrackFields>;
-
-function indexFields(tracks: readonly Track[]): FieldSnapshot {
-  const index: FieldSnapshot = {};
-  for (const track of tracks) index[track.id] = pickFields(track);
-  return index;
-}
-
-function dirtyKeys(track: Track, base: TrackFields | undefined): FieldKey[] {
-  if (!base) return [];
-  return FIELD_KEYS.filter((key) => track[key] !== base[key]);
-}
-
 /**
  * Library state for the workspace.
  *
- * Every edit (inline, batch, chip, Beatport) only changes `tracks`. `baseline`
- * mirrors what is "on disk", so the difference between the two is the staged
- * set behind `Write Tags (N pending)`. Nothing here touches real files yet:
- * `writeTags` simulates the write by advancing the baseline and records a
- * rollback snapshot that `undo` restores.
+ * Every edit (inline, batch, chip, Beatport) only changes the in-memory
+ * `tracks`; the file on disk is untouched until the user clicks Write Tags.
+ * See `libraryCore.ts` for how staged edits survive rescans, writes and undos.
  */
-export function useLibrary(initial: readonly Track[]) {
-  const [tracks, setTracks] = useState<Track[]>(() => [...initial]);
-  const [baseline, setBaseline] = useState<FieldSnapshot>(() => indexFields(initial));
-  const [history, setHistory] = useState<FieldSnapshot[]>([]);
-  const [overwrite, setOverwrite] = useState<OverwriteFlags>(NO_OVERWRITE);
+export function useLibrary() {
+  const [core, setCore] = useState<LibraryCore>(EMPTY_CORE);
+  const [overwrite, setOverwrite] = useState<OverwriteFlags>({ ...DEFAULT_OVERWRITE });
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [activeId, setActiveId] = useState<string | null>(initial[0]?.id ?? null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const anchorRef = useRef<string | null>(null);
+
+  const { tracks, baseline } = core;
 
   // Newly scanned files float to the top; otherwise keep scan order.
   const orderedTracks = useMemo(
@@ -57,7 +50,7 @@ export function useLibrary(initial: readonly Track[]) {
   const dirtyFields = useMemo(() => {
     const map = new Map<string, ReadonlySet<FieldKey>>();
     for (const track of tracks) {
-      const keys = dirtyKeys(track, baseline[track.id]);
+      const keys = dirtyFieldKeys(track, baseline[track.id]);
       if (keys.length > 0) map.set(track.id, new Set(keys));
     }
     return map;
@@ -76,22 +69,37 @@ export function useLibrary(initial: readonly Track[]) {
   );
 
   /** Chips and batch actions hit the selection, falling back to the active track. */
-  const targetIds = useMemo(() => {
-    if (selectedIds.size > 0) return orderedIds.filter((id) => selectedIds.has(id));
-    return activeId ? [activeId] : [];
-  }, [selectedIds, orderedIds, activeId]);
-
   const targetTracks = useMemo(() => {
-    const ids = new Set(targetIds);
-    return tracks.filter((t) => ids.has(t.id));
-  }, [tracks, targetIds]);
+    if (selectedIds.size > 0) return orderedTracks.filter((t) => selectedIds.has(t.id));
+    return activeTrack ? [activeTrack] : [];
+  }, [selectedIds, orderedTracks, activeTrack]);
 
-  const patchTracks = useCallback(
-    (ids: ReadonlySet<string>, patch: (track: Track) => Track) => {
-      setTracks((prev) => prev.map((t) => (ids.has(t.id) ? patch(t) : t)));
+  const patchTracks = useCallback((ids: ReadonlySet<string>, patch: (track: Track) => Track) => {
+    setCore((prev) => ({
+      ...prev,
+      tracks: prev.tracks.map((t) => (ids.has(t.id) ? patch(t) : t)),
+    }));
+  }, []);
+
+  /* --------------------------- disk results --------------------------- */
+
+  /** Replaces the library with a fresh scan; keeps staged edits and selection where possible. */
+  const loadLibrary = useCallback(
+    (records: readonly EngineRecord[], newIds: ReadonlySet<string>) => {
+      const present = new Set(records.map((r) => r.id));
+      setCore((prev) => applyScan(prev, records, newIds));
+      setSelectedIds((prev) => new Set([...prev].filter((id) => present.has(id))));
+      setActiveId((prev) => (prev !== null && present.has(prev) ? prev : null));
+      if (anchorRef.current !== null && !present.has(anchorRef.current)) anchorRef.current = null;
     },
     [],
   );
+
+  const applyDiskRecords = useCallback((records: readonly EngineRecord[]) => {
+    setCore((prev) => applyRecords(prev, records));
+  }, []);
+
+  const getStagedUpdates = useCallback((): FileUpdate[] => buildUpdates(core), [core]);
 
   /* ---------------------------- selection ---------------------------- */
 
@@ -193,38 +201,19 @@ export function useLibrary(initial: readonly Track[]) {
     [patchTracks, targetTracks],
   );
 
-  /* ------------------------- write / rollback ------------------------- */
-
-  /** Simulated write: commits staged edits to the baseline and logs a rollback snapshot. */
-  const writeTags = useCallback((): number => {
-    const changed = tracks.filter((t) => dirtyFields.has(t.id));
-    if (changed.length === 0) return 0;
-    const snapshot: FieldSnapshot = {};
-    for (const track of changed) snapshot[track.id] = baseline[track.id] as TrackFields;
-    setHistory((prev) => [...prev, snapshot]);
-    setBaseline((prev) => ({ ...prev, ...indexFields(changed) }));
-    return changed.length;
-  }, [tracks, dirtyFields, baseline]);
-
-  const undo = useCallback((): number => {
-    const last = history[history.length - 1];
-    if (!last) return 0;
-    setHistory((prev) => prev.slice(0, -1));
-    setTracks((prev) => prev.map((t) => (last[t.id] ? { ...t, ...last[t.id] } : t)));
-    setBaseline((prev) => ({ ...prev, ...last }));
-    return Object.keys(last).length;
-  }, [history]);
-
   return {
     orderedTracks,
+    trackCount: tracks.length,
     activeTrack,
     activeId,
     selectedIds,
     targetTracks,
     overwrite,
     pendingCount,
-    canUndo: history.length > 0,
     isFieldDirty,
+    loadLibrary,
+    applyDiskRecords,
+    getStagedUpdates,
     selectRow,
     toggleSelected,
     toggleAll,
@@ -235,8 +224,6 @@ export function useLibrary(initial: readonly Track[]) {
     applyBatch,
     applyTrackPatch,
     applyTag,
-    writeTags,
-    undo,
   };
 }
 

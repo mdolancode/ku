@@ -1,16 +1,14 @@
 import type { TrackFields } from "../types";
 
-/** What the Beatport drawer diffs against. Mock data only: no network access yet. */
-export type BeatportMatch = Pick<
-  TrackFields,
-  "genre" | "label" | "mix" | "bpm" | "key" | "releaseDate"
->;
+/**
+ * What the Beatport drawer diffs against. Mock data only: no network access yet.
+ * Limited to fields Kū can actually write to files.
+ */
+export type BeatportMatch = Pick<TrackFields, "genre" | "label" | "bpm" | "key">;
 
 const GENRES = ["Organic House", "Deep House", "Melodic House & Techno", "Tech House", "Afro House"];
 const LABELS = ["Meridian Sound", "Hollow Tide Records", "Northern Lanterns", "Parallel Grid", "Kiln & Kora"];
-const MIXES = ["Original Mix", "Extended Mix", "Club Mix", "Dub Mix"];
 const KEYS = ["8A", "5A", "9A", "6A", "4A", "11B", "3B"];
-const DATES = ["2026-09-03", "2025-11-14", "2025-06-20", "2024-10-18", "2024-03-29"];
 
 function hash(input: string): number {
   let value = 5381;
@@ -30,9 +28,7 @@ export function mockBeatportMatch(query: string): BeatportMatch {
   return {
     genre: pick(GENRES, seed, 1),
     label: pick(LABELS, seed, 2),
-    mix: pick(MIXES, seed, 3),
     bpm: String(118 + (seed % 11)),
     key: pick(KEYS, seed, 4),
-    releaseDate: pick(DATES, seed, 5),
   };
 }

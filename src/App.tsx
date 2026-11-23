@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BeatportDrawer } from "./components/BeatportDrawer";
 import { FolderModal } from "./components/FolderModal";
+import { StatusBar } from "./components/StatusBar";
 import { TagSidebar } from "./components/TagSidebar";
 import { TrackTable } from "./components/TrackTable";
 import { WaveformPlayer } from "./components/WaveformPlayer";
-import { SAMPLE_TRACKS } from "./data/sampleTracks";
-import { readStorage, STORAGE_KEYS, writeStorage } from "./lib/storage";
 import { useTheme } from "./lib/themes";
 import { useLibrary } from "./state/useLibrary";
-import { usePlayback } from "./state/usePlayback";
+import { PHRASE_BARS, usePlayback } from "./state/usePlayback";
 import { useTagGroups } from "./state/useTagGroups";
+import { useWorkspace } from "./state/useWorkspace";
 
 function isTypingTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
@@ -17,22 +17,12 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export default function App() {
   const [theme, setTheme] = useTheme();
-  const library = useLibrary(SAMPLE_TRACKS);
-  const playback = usePlayback(library.activeTrack);
+  const library = useLibrary();
+  const workspace = useWorkspace(library);
   const tagGroups = useTagGroups();
-
-  // First launch (no remembered folder) opens the picker modal; later launches go straight in.
-  const [folder, setFolder] = useState<string | null>(() => readStorage(STORAGE_KEYS.folder));
-  const [folderModalOpen, setFolderModalOpen] = useState(() => folder === null);
+  const waveformRef = useRef<HTMLDivElement>(null);
+  const playback = usePlayback(waveformRef, library.activeTrack, theme);
   const [beatportOpen, setBeatportOpen] = useState(false);
-
-  const selectFolder = useCallback((next: string) => {
-    writeStorage(STORAGE_KEYS.folder, next);
-    setFolder(next);
-    setFolderModalOpen(false);
-  }, []);
-
-  const closeFolderModal = useCallback(() => setFolderModalOpen(false), []);
 
   const { toggle: togglePlayback, jumpBars } = playback;
   useEffect(() => {
@@ -42,34 +32,43 @@ export default function App() {
         event.preventDefault();
         togglePlayback();
       } else if (event.key === "[") {
-        jumpBars(-16);
+        jumpBars(-PHRASE_BARS);
       } else if (event.key === "]") {
-        jumpBars(16);
+        jumpBars(PHRASE_BARS);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [togglePlayback, jumpBars]);
 
-  const { writeTags, undo, activeTrack, applyTrackPatch } = library;
+  const { activeTrack, applyTrackPatch } = library;
 
   return (
     <div className="flex h-full flex-col bg-bg text-fg">
       <WaveformPlayer
         track={activeTrack}
         playback={playback}
+        waveformRef={waveformRef}
         pendingCount={library.pendingCount}
-        canUndo={library.canUndo}
+        canUndo={workspace.canUndo}
+        busy={workspace.busy}
+        writing={workspace.writing}
+        undoing={workspace.undoing}
         theme={theme}
         onThemeChange={setTheme}
-        onOpenFolder={() => setFolderModalOpen(true)}
+        onOpenFolder={workspace.openFolderModal}
         onMatchBeatport={() => setBeatportOpen(true)}
-        onWriteTags={writeTags}
-        onUndo={undo}
+        onWriteTags={() => void workspace.write()}
+        onUndo={() => void workspace.undo()}
       />
 
       <div className="relative flex min-h-0 flex-1">
-        <TrackTable library={library} tracks={library.orderedTracks} />
+        <TrackTable
+          library={library}
+          tracks={library.orderedTracks}
+          loading={workspace.scanning}
+          hasFolder={workspace.folder !== null}
+        />
         <TagSidebar
           groups={tagGroups.groups}
           targets={library.targetTracks}
@@ -88,8 +87,20 @@ export default function App() {
         )}
       </div>
 
-      {folderModalOpen && (
-        <FolderModal currentFolder={folder} onSelect={selectFolder} onClose={closeFolderModal} />
+      <StatusBar
+        status={workspace.status}
+        busy={workspace.busy}
+        folder={workspace.folder}
+        trackCount={library.trackCount}
+        onDismiss={workspace.dismissStatus}
+      />
+
+      {workspace.folderModalOpen && (
+        <FolderModal
+          currentFolder={workspace.folder}
+          onSelect={workspace.chooseFolder}
+          onClose={workspace.closeFolderModal}
+        />
       )}
     </div>
   );

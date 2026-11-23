@@ -1,21 +1,22 @@
 import { ChevronsLeft, ChevronsRight, FolderOpen, Pause, Play, Sparkles, Undo2 } from "lucide-react";
-import { useMemo } from "react";
-import { barsToSeconds, formatTime } from "../lib/format";
-import { generatePeaks } from "../lib/waveform";
+import type { RefObject } from "react";
+import { formatTime } from "../lib/format";
 import type { ThemeId } from "../lib/themes";
-import type { usePlayback } from "../state/usePlayback";
+import { PHRASE_BARS, type Playback } from "../state/usePlayback";
 import type { Track } from "../types";
 import { ThemeSwitcher } from "./ThemeSwitcher";
-import { WaveformCanvas } from "./WaveformCanvas";
-
-const PEAK_COUNT = 900;
-const PHRASE_BARS = 16;
 
 interface WaveformPlayerProps {
   track: Track | null;
-  playback: ReturnType<typeof usePlayback>;
+  playback: Playback;
+  /** Element wavesurfer renders into (owned by App so the playback hook can attach to it). */
+  waveformRef: RefObject<HTMLDivElement | null>;
   pendingCount: number;
   canUndo: boolean;
+  /** True while a scan, write or undo is running. */
+  busy: boolean;
+  writing: boolean;
+  undoing: boolean;
   theme: ThemeId;
   onThemeChange: (theme: ThemeId) => void;
   onOpenFolder: () => void;
@@ -27,8 +28,12 @@ interface WaveformPlayerProps {
 export function WaveformPlayer({
   track,
   playback,
+  waveformRef,
   pendingCount,
   canUndo,
+  busy,
+  writing,
+  undoing,
   theme,
   onThemeChange,
   onOpenFolder,
@@ -36,24 +41,21 @@ export function WaveformPlayer({
   onWriteTags,
   onUndo,
 }: WaveformPlayerProps) {
-  const { playing, position, duration, bpm, play, pause, seek, jumpBars } = playback;
+  const { status, error, playing, position, duration, ready, play, pause, jumpBars } = playback;
 
-  const trackId = track?.id ?? "empty";
-  const peaks = useMemo(() => generatePeaks(trackId, PEAK_COUNT), [trackId]);
-
-  const phraseMarks = useMemo(() => {
-    if (duration <= 0) return [];
-    const phrase = barsToSeconds(PHRASE_BARS, bpm);
-    const marks: number[] = [];
-    for (let t = phrase; t < duration; t += phrase) marks.push(t / duration);
-    return marks;
-  }, [bpm, duration]);
-
-  const progress = duration > 0 ? position / duration : 0;
-  const hasTrack = track !== null;
   const titleLine = track
-    ? `${track.title || track.fileName}${track.mix ? ` [${track.mix}]` : ""}`
-    : "No track loaded";
+    ? `${track.title || track.fileName}`
+    : "Select a track to preview it";
+  const subtitle = track?.artist || (track && track.title ? track.fileName : "");
+
+  const overlay =
+    status === "loading"
+      ? "Loading waveform…"
+      : status === "error"
+        ? (error ?? "Could not load this file.")
+        : track === null
+          ? "Click a track in the table to load its waveform"
+          : null;
 
   return (
     <header className="flex shrink-0 gap-3 border-b border-line bg-surface p-3">
@@ -62,7 +64,7 @@ export function WaveformPlayer({
           <div className="flex items-baseline justify-between gap-4">
             <div className="min-w-0 truncate">
               <span className="text-sm font-semibold">{titleLine}</span>
-              {track?.artist && <span className="ml-2 text-xs text-muted">{track.artist}</span>}
+              {subtitle && <span className="ml-2 text-xs text-muted">{subtitle}</span>}
             </div>
             <div className="shrink-0 text-right font-mono leading-tight">
               <div className="text-sm font-semibold text-accent">
@@ -71,23 +73,34 @@ export function WaveformPlayer({
               <div className="text-xs text-muted">{track?.key || "--"}</div>
             </div>
           </div>
-          <div className="mt-1">
-            <WaveformCanvas
-              peaks={peaks}
-              progress={progress}
-              phraseMarks={phraseMarks}
-              themeKey={theme}
-              disabled={!hasTrack}
-              onSeek={(fraction) => seek(fraction * duration)}
+          <div className="relative mt-1 h-[72px]">
+            <div
+              ref={waveformRef}
+              role="slider"
+              aria-label="Track position"
+              aria-valuemin={0}
+              aria-valuemax={Math.round(duration)}
+              aria-valuenow={Math.round(position)}
+              className={`h-full w-full ${ready ? "cursor-pointer" : "opacity-30"}`}
             />
+            {overlay && (
+              <div
+                role={status === "error" ? "alert" : "status"}
+                className={`pointer-events-none absolute inset-0 flex items-center justify-center text-xs ${
+                  status === "error" ? "text-red-400" : "text-muted"
+                }`}
+              >
+                {overlay}
+              </div>
+            )}
           </div>
         </div>
 
         <div className="flex items-center gap-2">
-          <button type="button" className="btn w-10" onClick={play} disabled={!hasTrack || playing} aria-label="Play">
+          <button type="button" className="btn w-10" onClick={play} disabled={!ready || playing} aria-label="Play">
             <Play aria-hidden className="size-3.5" />
           </button>
-          <button type="button" className="btn w-10" onClick={pause} disabled={!hasTrack || !playing} aria-label="Pause">
+          <button type="button" className="btn w-10" onClick={pause} disabled={!ready || !playing} aria-label="Pause">
             <Pause aria-hidden className="size-3.5" />
           </button>
           <div className="ml-1 flex items-center gap-1">
@@ -95,7 +108,7 @@ export function WaveformPlayer({
               type="button"
               className="btn"
               onClick={() => jumpBars(-PHRASE_BARS)}
-              disabled={!hasTrack}
+              disabled={!ready}
               title="Jump back 16 bars ( [ )"
             >
               <ChevronsLeft aria-hidden className="size-3.5" />
@@ -105,7 +118,7 @@ export function WaveformPlayer({
               type="button"
               className="btn"
               onClick={() => jumpBars(PHRASE_BARS)}
-              disabled={!hasTrack}
+              disabled={!ready}
               title="Jump forward 16 bars ( ] )"
             >
               16
@@ -124,16 +137,21 @@ export function WaveformPlayer({
             <FolderOpen aria-hidden className="size-3.5" />
             Folder
           </button>
-          <button type="button" className="btn" onClick={onMatchBeatport} disabled={!hasTrack}>
+          <button type="button" className="btn" onClick={onMatchBeatport} disabled={track === null}>
             <Sparkles aria-hidden className="size-3.5" />
             Match Beatport
           </button>
-          <button type="button" className="btn btn-primary" onClick={onWriteTags} disabled={pendingCount === 0}>
-            Write Tags ({pendingCount} pending)
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={onWriteTags}
+            disabled={pendingCount === 0 || busy}
+          >
+            {writing ? "Writing…" : `Write Tags (${pendingCount} pending)`}
           </button>
-          <button type="button" className="btn" onClick={onUndo} disabled={!canUndo}>
+          <button type="button" className="btn" onClick={onUndo} disabled={!canUndo || busy}>
             <Undo2 aria-hidden className="size-3.5" />
-            Undo
+            {undoing ? "Undoing…" : "Undo"}
           </button>
         </div>
         <div className="flex justify-end">
