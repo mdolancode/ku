@@ -74,7 +74,9 @@ def _names(items: Any, *keys: str) -> list[str]:
         items = [items]
     if not isinstance(items, list):
         return []
-    return [n for n in (_name(item, *keys) for item in items) if n]
+    names = [n for n in (_name(item, *keys) for item in items) if n]
+    # Beatport lists an artist once per role (Artist, Remixer...): keep first occurrence only.
+    return list(dict.fromkeys(names))
 
 
 def _looks_like_track(node: dict[str, Any]) -> bool:
@@ -119,7 +121,9 @@ def _bpm(value: Any) -> str:
 def to_candidate(node: dict[str, Any]) -> dict[str, Any]:
     release = node.get("release") if isinstance(node.get("release"), dict) else {}
     image = node.get("image") if isinstance(node.get("image"), dict) else {}
-    art = node.get("track_image_uri") or image.get("uri") or release.get("release_image_uri")
+    # Real pages: `track_image_uri` is a wide 1500x250 banner (not cover art), while
+    # `release.release_image_uri` is the square release cover. Prefer the cover.
+    art = release.get("release_image_uri") or image.get("uri") or node.get("track_image_uri")
     genres = _names(node.get("genre"), "genre_name", "name")
     return {
         "beatportId": str(node.get("track_id", node.get("id"))),
