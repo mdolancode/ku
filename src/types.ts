@@ -44,12 +44,31 @@ export interface Track extends TrackFields {
   overrideComments: boolean;
   /** Added since the last scan of this folder; highlighted at the top of the table. */
   isNew: boolean;
+  /** The file has an embedded cover on disk. */
+  hasArtwork: boolean;
+  /** Small cached JPEG of the embedded cover (`~/.ku/artwork_cache`), or null. */
+  artworkCachePath: string | null;
+  /**
+   * Beatport cover staged for the next Write Tags, or null. Not on disk yet.
+   * `overwrite` is fixed at staging time (only true when the Artwork overwrite box was ticked).
+   */
+  stagedArtwork: StagedArtwork | null;
 }
 
-/** Fields that have a column-header "allow overwrite" checkbox. */
-export type OverwriteField = "genre" | "label" | "bpm" | "key";
+export interface StagedArtwork {
+  url: string;
+  overwrite: boolean;
+}
 
-export const OVERWRITE_FIELDS: readonly OverwriteField[] = ["genre", "label", "bpm", "key"];
+/** Fields that have a "allow Beatport to overwrite" checkbox (Artwork is not a text column). */
+export type OverwriteField = "genre" | "label" | "bpm" | "key" | "artwork";
+
+export const OVERWRITE_FIELDS: readonly OverwriteField[] = ["genre", "label", "bpm", "key", "artwork"];
+
+/** The overwrite fields that are editable tag columns. */
+export type TextOverwriteField = Exclude<OverwriteField, "artwork">;
+
+export const TEXT_OVERWRITE_FIELDS: readonly TextOverwriteField[] = ["genre", "label", "bpm", "key"];
 
 export type OverwriteFlags = Record<OverwriteField, boolean>;
 
@@ -62,10 +81,11 @@ export const DEFAULT_OVERWRITE: Readonly<OverwriteFlags> = Object.freeze({
   label: false,
   bpm: false,
   key: false,
+  artwork: false,
 });
 
-export function isOverwriteField(field: FieldKey): field is OverwriteField {
-  return (OVERWRITE_FIELDS as readonly string[]).includes(field);
+export function isOverwriteField(field: FieldKey): field is TextOverwriteField {
+  return (TEXT_OVERWRITE_FIELDS as readonly string[]).includes(field);
 }
 
 /** Accepts values like `124`, `128.5`. */

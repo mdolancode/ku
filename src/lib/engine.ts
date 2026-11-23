@@ -8,6 +8,8 @@ export interface EngineRecord extends TrackFields {
   fileName: string;
   durationSec: number;
   modifiedAt: number;
+  hasArtwork: boolean;
+  artworkCachePath: string | null;
 }
 
 export interface UndoAvailability {
@@ -26,6 +28,10 @@ export interface ScanResult {
 export interface FileUpdate {
   filePath: string;
   changes: Partial<TrackFields>;
+  /** Beatport cover to embed as the front cover. */
+  artworkUrl?: string;
+  /** Replace an existing embedded cover (only set when the Artwork overwrite box is ticked). */
+  overwriteArtwork?: boolean;
 }
 
 export interface FileResult {
@@ -64,6 +70,8 @@ function isEngineRecord(value: unknown): value is EngineRecord {
     typeof value.fileName === "string" &&
     typeof value.durationSec === "number" &&
     typeof value.modifiedAt === "number" &&
+    typeof value.hasArtwork === "boolean" &&
+    (value.artworkCachePath === null || typeof value.artworkCachePath === "string") &&
     FIELD_KEYS.every((key) => typeof value[key] === "string")
   );
 }
@@ -144,3 +152,72 @@ export async function undoLastWrite(): Promise<UndoResult> {
     nothingToUndo: raw.nothingToUndo === true,
   };
 }
+
+/** One Beatport catalog match for a track (a release/mix), ranked by `score` (0-100). */
+export interface BeatportCandidate {
+  beatportId: string;
+  title: string;
+  mixName: string;
+  artists: string[];
+  genre: string;
+  label: string;
+  bpm: string;
+  key: string;
+  releaseYear: string;
+  /** 500x500 CDN cover URL, or "" when Beatport has none. */
+  artworkUrl: string;
+  score: number;
+}
+
+export interface BeatportLookup {
+  id: string;
+  query: string;
+  provider?: "relay" | "public";
+  candidates: BeatportCandidate[];
+  error?: string;
+  warning?: string;
+}
+
+/** What the engine needs to search for one track. `query` overrides the auto-built search. */
+export interface BeatportTrackQuery {
+  id: string;
+  title: string;
+  artist: string;
+  query?: string;
+}
+
+const str = (value: unknown): string => (typeof value === "string" ? value : "");
+
+function isCandidate(value: unknown): value is BeatportCandidate {
+  return (
+    isObject(value) &&
+    typeof value.beatportId === "string" &&
+    typeof value.title === "string" &&
+    typeof value.score === "number" &&
+    Array.isArray(value.artists)
+  );
+}
+
+function parseLookup(value: unknown): BeatportLookup {
+  if (!isObject(value) || typeof value.id !== "string") {
+    throw new Error("The tag engine returned an unexpected Beatport result.");
+  }
+  return {
+    id: value.id,
+    query: str(value.query),
+    provider: value.provider === "relay" || value.provider === "public" ? value.provider : undefined,
+    candidates: arrayOf(value.candidates ?? [], isCandidate, "Beatport candidate list"),
+    error: typeof value.error === "string" ? value.error : undefined,
+    warning: typeof value.warning === "string" ? value.warning : undefined,
+  };
+}
+
+/** Live Beatport search (hosted relay first, public search fallback). Results are in request order. */
+export async function matchBeatport(tracks: readonly BeatportTrackQuery[]): Promise<BeatportLookup[]> {
+  const raw = await invoke<unknown>("match_beatport", { tracksJson: JSON.stringify(tracks) });
+  if (!isObject(raw) || !Array.isArray(raw.results)) {
+    throw new Error("The tag engine returned an unexpected Beatport result.");
+  }
+  return raw.results.map(parseLookup);
+}
+

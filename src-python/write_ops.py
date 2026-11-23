@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import artwork
 import rollback
 import tag_formats
 from library_scan import build_record
@@ -20,8 +21,10 @@ from tag_common import FIELDS, UnsupportedFormat
 BPM_PATTERN = re.compile(r"^\d{2,3}(\.\d{1,2})?$")
 
 
-def validate_changes(changes: Any) -> dict[str, str]:
-    if not isinstance(changes, dict) or not changes:
+def validate_changes(changes: Any, allow_empty: bool = False) -> dict[str, str]:
+    if changes is None and allow_empty:
+        return {}
+    if not isinstance(changes, dict) or (not changes and not allow_empty):
         raise ValueError("changes must be a non-empty object")
     clean: dict[str, str] = {}
     for field, value in changes.items():
@@ -54,24 +57,42 @@ def _plan_file(update: Any) -> tuple[dict[str, Any] | None, dict[str, Any] | Non
             raise ValueError("filePath must be absolute")
         if not tag_formats.is_supported(path):
             raise UnsupportedFormat(f"Unsupported file type: {path.suffix or '(none)'}")
-        changes = validate_changes(update.get("changes"))
+        artwork_url = update.get("artworkUrl")
+        if artwork_url is not None and (not isinstance(artwork_url, str) or not artwork_url):
+            raise ValueError("artworkUrl must be a non-empty string")
+        changes = validate_changes(update.get("changes"), allow_empty=artwork_url is not None)
         audio, kind = tag_formats.open_audio(path)
         original = tag_formats.read_fields(audio, kind)
+        original_pictures = artwork.read_pictures(audio, kind)
+        new_picture = None
+        # Blank-First: existing cover art is only replaced when explicitly allowed.
+        if artwork_url and (not original_pictures or update.get("overwriteArtwork") is True):
+            new_picture = artwork.download_image(artwork_url)
     except Exception as error:
         return None, _failure(file_path, error)
 
     effective = {f: v for f, v in changes.items() if original[f] != v}
-    if not effective:
+    if not effective and new_picture is None:
         return None, {"filePath": file_path, "ok": True, "skipped": True, "record": build_record(path)}
-    return {"filePath": file_path, "path": path, "original": original, "changes": effective}, None
+    return {
+        "filePath": file_path,
+        "path": path,
+        "original": original,
+        "changes": effective,
+        "originalPictures": original_pictures,
+        "newPicture": new_picture,
+    }, None
 
 
 def _apply(plan: dict[str, Any]) -> dict[str, Any]:
     path: Path = plan["path"]
     audio, kind = tag_formats.open_audio(path)
-    tag_formats.apply_and_save(audio, kind, plan["changes"])
+    picture = plan["newPicture"]
+    tag_formats.apply_and_save(audio, kind, plan["changes"], None if picture is None else [picture])
     record = build_record(path)
     mismatched = [f for f, v in plan["changes"].items() if record[f] != v]
+    if picture is not None and not record["hasArtwork"]:
+        mismatched.append("artwork")
     result: dict[str, Any] = {"filePath": plan["filePath"], "ok": True, "record": record}
     if mismatched:
         result["warning"] = "Saved, but read-back differs for: " + ", ".join(mismatched)
@@ -84,9 +105,12 @@ def write_updates(updates: Any) -> dict[str, Any]:
 
     merged: dict[str, dict[str, Any]] = {}
     for update in updates:
-        if isinstance(update, dict) and isinstance(update.get("changes"), dict):
+        if isinstance(update, dict) and (update.get("changes") is None or isinstance(update["changes"], dict)):
             slot = merged.setdefault(str(update.get("filePath")), {**update, "changes": {}})
-            slot["changes"].update(update["changes"])
+            slot["changes"].update(update.get("changes") or {})
+            for key in ("artworkUrl", "overwriteArtwork"):
+                if key in update:
+                    slot[key] = update[key]
         else:
             merged[str(update)] = update
     results: dict[str, dict[str, Any]] = {}
@@ -112,6 +136,8 @@ def write_updates(updates: Any) -> dict[str, Any]:
                     "filePath": p["filePath"],
                     "original": p["original"],
                     "changedFields": sorted(p["changes"]),
+                    "artworkChanged": p["newPicture"] is not None,
+                    "originalPictures": artwork.pictures_to_json(p["originalPictures"]),
                     "status": "pending",
                 }
                 for p in plans

@@ -26,11 +26,37 @@ async fn scan_folder(app: tauri::AppHandle, folder_path: String) -> Result<Value
     app.asset_protocol_scope()
         .allow_directory(&folder, true)
         .map_err(|error| format!("Could not allow playback from that folder: {error}"))?;
+    allow_artwork_cache(&app)?;
     run_engine("scan", json!({ "folder": folder_path })).await
 }
 
+/// Thumbnails of embedded cover art live in `~/.ku/artwork_cache`; Tauri's glob
+/// scopes skip dot-directories, so the folder is allowed explicitly.
+fn allow_artwork_cache(app: &tauri::AppHandle) -> Result<(), String> {
+    let home = app.path().home_dir().map_err(|error| format!("No home folder: {error}"))?;
+    let cache = home.join(".ku").join("artwork_cache");
+    std::fs::create_dir_all(&cache).map_err(|error| format!("Could not create the artwork cache: {error}"))?;
+    app.asset_protocol_scope()
+        .allow_directory(&cache, true)
+        .map_err(|error| format!("Could not allow artwork previews: {error}"))
+}
+
+/// Looks up Beatport candidates (with cover art URLs) for `tracks_json`:
+/// `[{ "id": "...", "title": "...", "artist": "...", "query": "optional" }]`.
+/// Returns `{ ok, results: [{ id, query, provider, candidates, error? }] }`.
+#[tauri::command]
+async fn match_beatport(tracks_json: String) -> Result<Value, String> {
+    let tracks: Value = serde_json::from_str(&tracks_json)
+        .map_err(|error| format!("Invalid tracks JSON: {error}"))?;
+    if !tracks.is_array() {
+        return Err("Invalid tracks JSON: expected an array".to_string());
+    }
+    run_engine("match", json!({ "tracks": tracks })).await
+}
+
 /// Writes staged edits to disk after snapshotting the originals to a rollback
-/// log. `updates_json` is `[{ "filePath": "...", "changes": { "genre": "..." } }]`.
+/// log. `updates_json` is `[{ "filePath": "...", "changes": { "genre": "..." },
+/// "artworkUrl": "optional https URL", "overwriteArtwork": false }]`.
 #[tauri::command]
 async fn write_tags(updates_json: String) -> Result<Value, String> {
     let updates: Value = serde_json::from_str(&updates_json)
@@ -52,7 +78,19 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![scan_folder, write_tags, undo_last_write])
+        .setup(|app| {
+            // Best-effort: without it covers fall back to the vinyl placeholder.
+            if let Err(error) = allow_artwork_cache(app.handle()) {
+                eprintln!("{error}");
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            scan_folder,
+            write_tags,
+            undo_last_write,
+            match_beatport
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

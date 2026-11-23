@@ -213,6 +213,21 @@ mod tests {
     }
 
     #[test]
+    fn match_command_round_trips_without_touching_the_network() {
+        if !engine_available() {
+            return;
+        }
+        let home = Scratch::new("home-match");
+        let envs: [(&str, &Path); 1] = [("KU_HOME", home.0.as_path())];
+        // A track with nothing to search for is answered locally, so no request is made.
+        let tracks = json!([{ "id": "a", "title": "", "artist": "" }]);
+        let out = run_with_env("match", &json!({ "tracks": tracks }), &envs).unwrap();
+        assert_eq!(out["results"][0]["id"], "a");
+        assert_eq!(out["results"][0]["candidates"].as_array().unwrap().len(), 0);
+        assert_eq!(out["results"][0]["error"], "Nothing to search for");
+    }
+
+    #[test]
     fn engine_errors_come_back_as_err() {
         if !engine_available() {
             return;

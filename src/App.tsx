@@ -9,6 +9,7 @@ import { useTheme } from "./lib/themes";
 import { useLibrary } from "./state/useLibrary";
 import { PHRASE_BARS, usePlayback } from "./state/usePlayback";
 import { useTagGroups } from "./state/useTagGroups";
+import type { Track } from "./types";
 import { useWorkspace } from "./state/useWorkspace";
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -43,10 +44,20 @@ export default function App() {
 
   const { activeTrack, applyTrackPatch } = library;
 
+  // Match the selected rows; with nothing selected, match the whole library.
+  // Snapshotted when the drawer opens so the list doesn't shift under a running lookup.
+  const [beatportTracks, setBeatportTracks] = useState<Track[]>([]);
+  const openBeatport = () => {
+    const picked = library.orderedTracks.filter((t) => library.selectedIds.has(t.id));
+    setBeatportTracks(picked.length > 0 ? picked : library.orderedTracks);
+    setBeatportOpen(true);
+  };
+
   return (
     <div className="flex h-full flex-col bg-bg text-fg">
       <WaveformPlayer
         track={activeTrack}
+        hasTracks={library.trackCount > 0}
         playback={playback}
         waveformRef={waveformRef}
         pendingCount={library.pendingCount}
@@ -57,7 +68,7 @@ export default function App() {
         theme={theme}
         onThemeChange={setTheme}
         onOpenFolder={workspace.openFolderModal}
-        onMatchBeatport={() => setBeatportOpen(true)}
+        onMatchBeatport={openBeatport}
         onWriteTags={() => void workspace.write()}
         onUndo={() => void workspace.undo()}
       />
@@ -76,12 +87,12 @@ export default function App() {
           onAddTag={tagGroups.addTag}
           onAddGroup={tagGroups.addGroup}
         />
-        {beatportOpen && activeTrack && (
+        {beatportOpen && beatportTracks.length > 0 && (
           <BeatportDrawer
-            key={activeTrack.id}
-            track={activeTrack}
+            tracks={beatportTracks}
+            activeId={library.activeId}
             overwrite={library.overwrite}
-            onApply={(patch) => applyTrackPatch(activeTrack.id, patch)}
+            onApply={applyTrackPatch}
             onClose={() => setBeatportOpen(false)}
           />
         )}

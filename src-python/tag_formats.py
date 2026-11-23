@@ -11,6 +11,7 @@ from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4
 from mutagen.wave import WAVE
 
+import artwork
 import fmt_id3
 import fmt_mp4
 import fmt_vorbis
@@ -65,13 +66,27 @@ def read_fields(audio: Any, kind: str) -> dict[str, str]:
     return fmt_mp4.read(audio)
 
 
-def apply_and_save(audio: Any, kind: str, changes: dict[str, str]) -> None:
-    """Apply `changes` (field -> new string, "" deletes the tag) and save the file."""
+def apply_and_save(
+    audio: Any,
+    kind: str,
+    changes: dict[str, str],
+    pictures: list[dict[str, Any]] | None = None,
+) -> None:
+    """Apply `changes` (field -> new string, "" deletes the tag) and save the file.
+
+    `pictures` is None to leave embedded art alone, or the complete replacement
+    list (empty removes all art).
+    """
     if kind == "id3":
-        audio.save(v2_version=fmt_id3.write(audio, changes))
-    elif kind == "vorbis":
+        v2_version = fmt_id3.write(audio, changes)
+        if pictures is not None:
+            artwork.set_pictures(audio, kind, pictures, 1 if v2_version == 3 else 3)
+        audio.save(v2_version=v2_version)
+        return
+    if kind == "vorbis":
         fmt_vorbis.write(audio, changes)
-        audio.save()
     else:
         fmt_mp4.write(audio, changes)
-        audio.save()
+    if pictures is not None:
+        artwork.set_pictures(audio, kind, pictures)
+    audio.save()

@@ -24,7 +24,15 @@ export function trackFromRecord(record: EngineRecord, isNew: boolean): Track {
     modifiedAt: record.modifiedAt,
     overrideComments: false,
     isNew,
+    hasArtwork: record.hasArtwork,
+    artworkCachePath: record.artworkCachePath,
+    stagedArtwork: null,
   };
+}
+
+/** A track has pending changes when any tag differs from disk or a cover is staged. */
+export function isPending(track: Track, baseline: TrackFields | undefined): boolean {
+  return track.stagedArtwork !== null || dirtyFieldKeys(track, baseline).length > 0;
 }
 
 export function dirtyFieldKeys(track: Track, baseline: TrackFields | undefined): FieldKey[] {
@@ -37,7 +45,13 @@ export function dirtyFieldKeys(track: Track, baseline: TrackFields | undefined):
  * (a field is staged when it differs from the previous baseline).
  */
 function mergeTrack(track: Track, previousBase: TrackFields | undefined, record: EngineRecord): Track {
-  const next: Track = { ...track, durationSec: record.durationSec, modifiedAt: record.modifiedAt };
+  const next: Track = {
+    ...track,
+    durationSec: record.durationSec,
+    modifiedAt: record.modifiedAt,
+    hasArtwork: record.hasArtwork,
+    artworkCachePath: record.artworkCachePath,
+  };
   for (const key of FIELD_KEYS) {
     const staged = previousBase !== undefined && track[key] !== previousBase[key];
     if (!staged) next[key] = record[key];
@@ -77,6 +91,9 @@ export function applyRecords(core: LibraryCore, records: readonly EngineRecord[]
     if (!record) return track;
     const merged = mergeTrack(track, core.baseline[track.id], record);
     baseline[track.id] = pickFields(record);
+    // A write embeds the staged cover (it now shows as the on-disk cover); an undo does not clear a
+    // newer staged cover. Keep staging only if the cover still isn't on disk.
+    if (merged.stagedArtwork !== null && record.hasArtwork) merged.stagedArtwork = null;
     return merged;
   });
   return { tracks, baseline };
@@ -88,10 +105,15 @@ export function buildUpdates(core: LibraryCore): FileUpdate[] {
   for (const track of core.tracks) {
     const base = core.baseline[track.id];
     const keys = dirtyFieldKeys(track, base);
-    if (keys.length === 0) continue;
+    if (keys.length === 0 && track.stagedArtwork === null) continue;
     const changes: Partial<TrackFields> = {};
     for (const key of keys) changes[key] = track[key];
-    updates.push({ filePath: track.filePath, changes });
+    const update: FileUpdate = { filePath: track.filePath, changes };
+    if (track.stagedArtwork !== null) {
+      update.artworkUrl = track.stagedArtwork.url;
+      if (track.stagedArtwork.overwrite) update.overwriteArtwork = true;
+    }
+    updates.push(update);
   }
   return updates;
 }

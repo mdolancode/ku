@@ -4,10 +4,13 @@ import { formatTime } from "../lib/format";
 import type { ThemeId } from "../lib/themes";
 import { PHRASE_BARS, type Playback } from "../state/usePlayback";
 import type { Track } from "../types";
+import { ArtworkThumb } from "./ArtworkThumb";
 import { ThemeSwitcher } from "./ThemeSwitcher";
 
 interface WaveformPlayerProps {
   track: Track | null;
+  /** The library has tracks to match (Match Beatport falls back to all tracks with no selection). */
+  hasTracks: boolean;
   playback: Playback;
   /** Element wavesurfer renders into (owned by App so the playback hook can attach to it). */
   waveformRef: RefObject<HTMLDivElement | null>;
@@ -27,6 +30,7 @@ interface WaveformPlayerProps {
 
 export function WaveformPlayer({
   track,
+  hasTracks,
   playback,
   waveformRef,
   pendingCount,
@@ -61,10 +65,17 @@ export function WaveformPlayer({
     <header className="flex shrink-0 gap-3 border-b border-line bg-surface p-3">
       <section className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="rounded-md border border-line bg-bg px-3 py-2">
-          <div className="flex items-baseline justify-between gap-4">
-            <div className="min-w-0 truncate">
-              <span className="text-sm font-semibold">{titleLine}</span>
-              {subtitle && <span className="ml-2 text-xs text-muted">{subtitle}</span>}
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <ArtworkThumb
+                path={track?.artworkCachePath ?? null}
+                size={56}
+                label={track ? `Cover art for ${titleLine}` : ""}
+              />
+              <div className="min-w-0 truncate">
+                <span className="text-sm font-semibold">{titleLine}</span>
+                {subtitle && <span className="ml-2 text-xs text-muted">{subtitle}</span>}
+              </div>
             </div>
             <div className="shrink-0 text-right font-mono leading-tight">
               <div className="text-sm font-semibold text-accent">
@@ -137,7 +148,7 @@ export function WaveformPlayer({
             <FolderOpen aria-hidden className="size-3.5" />
             Folder
           </button>
-          <button type="button" className="btn" onClick={onMatchBeatport} disabled={track === null}>
+          <button type="button" className="btn" onClick={onMatchBeatport} disabled={!hasTracks}>
             <Sparkles aria-hidden className="size-3.5" />
             Match Beatport
           </button>

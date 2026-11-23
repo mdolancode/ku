@@ -7,6 +7,7 @@ import {
   type FieldKey,
   type OverwriteField,
   type OverwriteFlags,
+  type StagedArtwork,
   type Track,
   type TrackFields,
 } from "../types";
@@ -16,6 +17,7 @@ import {
   buildUpdates,
   dirtyFieldKeys,
   EMPTY_CORE,
+  isPending,
   type LibraryCore,
 } from "./libraryCore";
 
@@ -56,7 +58,11 @@ export function useLibrary() {
     return map;
   }, [tracks, baseline]);
 
-  const pendingCount = dirtyFields.size;
+  // A staged cover alone also makes a track pending, even with no tag edits.
+  const pendingCount = useMemo(
+    () => tracks.filter((t) => isPending(t, baseline[t.id])).length,
+    [tracks, baseline],
+  );
 
   const isFieldDirty = useCallback(
     (id: string, field: FieldKey) => dirtyFields.get(id)?.has(field) ?? false,
@@ -183,9 +189,14 @@ export function useLibrary() {
     [patchTracks, selectedIds],
   );
 
+  /** Stages tag values and/or a Beatport cover for one track. Nothing touches disk until Write Tags. */
   const applyTrackPatch = useCallback(
-    (id: string, patch: Partial<TrackFields>) => {
-      patchTracks(new Set([id]), (t) => ({ ...t, ...patch }));
+    (id: string, patch: Partial<TrackFields>, artwork?: StagedArtwork | null) => {
+      patchTracks(new Set([id]), (t) => ({
+        ...t,
+        ...patch,
+        ...(artwork === undefined ? {} : { stagedArtwork: artwork }),
+      }));
     },
     [patchTracks],
   );

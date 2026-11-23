@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+import artwork
 import rollback
 import tag_formats
 
@@ -24,6 +25,7 @@ def build_record(path: Path) -> dict[str, Any]:
         "filePath": str(path),
         "fileName": path.name,
         **fields,
+        **artwork.describe(audio, kind),
         "durationSec": tag_formats.duration_seconds(audio),
         "modifiedAt": round(stat.st_mtime, 3),
     }

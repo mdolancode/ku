@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Kū tag engine: a small JSON-in / JSON-out CLI around mutagen.
 
-Usage:  tag_engine.py <scan|write|undo>   (JSON payload on stdin)
+Usage:  tag_engine.py <scan|write|undo|match>   (JSON payload on stdin)
 
   scan   {"folder": "/path/to/music"}
-  write  {"updates": [{"filePath": "/abs/file.mp3", "changes": {"genre": "..."}}]}
+  write  {"updates": [{"filePath": "/abs/file.mp3", "changes": {"genre": "..."},
+                       "artworkUrl": "https://...", "overwriteArtwork": false}]}
   undo   {}
+  match  {"tracks": [{"id": "...", "title": "...", "artist": "...", "query": "optional"}]}
 
 stdout is always exactly one JSON object: ``{"ok": true, ...}`` or
 ``{"ok": false, "error": "..."}``. The process exits 0 for both; a non-zero
@@ -18,7 +20,7 @@ import json
 import sys
 from typing import Any
 
-COMMANDS = ("scan", "write", "undo")
+COMMANDS = ("scan", "write", "undo", "match")
 
 
 def read_payload() -> dict[str, Any]:
@@ -43,6 +45,10 @@ def run(command: str, payload: dict[str, Any]) -> dict[str, Any]:
         from write_ops import write_updates
 
         return write_updates(payload.get("updates"))
+    if command == "match":
+        from beatport_search import match_beatport
+
+        return match_beatport(payload.get("tracks"))
     from undo_ops import undo_last_write
 
     return undo_last_write()

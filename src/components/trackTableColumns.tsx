@@ -1,7 +1,8 @@
 import { createColumnHelper, tableFeatures } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
 import type { Library } from "../state/useLibrary";
-import { FIELD_LABELS, type FieldKey, type OverwriteField, type Track } from "../types";
+import { FIELD_LABELS, type FieldKey, type TextOverwriteField, type Track } from "../types";
+import { ArtworkThumb } from "./ArtworkThumb";
 import { Checkbox } from "./Checkbox";
 import { EditableCell } from "./EditableCell";
 
@@ -62,7 +63,7 @@ function FieldHeader({ field }: { field: FieldKey }) {
 }
 
 /** Header with a checkbox that lets Beatport overwrite existing values in that column. */
-function OverwriteHeader({ field }: { field: OverwriteField }) {
+function OverwriteHeader({ field }: { field: TextOverwriteField }) {
   const { library } = useTableContext();
   return (
     <span className="flex min-w-0 items-center gap-1.5">
@@ -73,6 +74,47 @@ function OverwriteHeader({ field }: { field: OverwriteField }) {
         checked={library.overwrite[field]}
         onChange={() => library.toggleOverwrite(field)}
       />
+    </span>
+  );
+}
+
+/** Title cell: a 28px cover (or vinyl placeholder for missing art) beside the editable title. */
+function TitleCell({ track }: { track: Track }) {
+  const staged = track.stagedArtwork?.url ?? null;
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <span
+        title={
+          staged
+            ? "Beatport cover staged. Click Write Tags to embed it."
+            : track.hasArtwork
+              ? undefined
+              : "No embedded cover art"
+        }
+        className={staged ? "rounded-[4px] ring-1 ring-accent" : undefined}
+      >
+        <ArtworkThumb path={track.artworkCachePath} url={staged} size={28} />
+      </span>
+      <FieldCell track={track} field="title" />
+    </div>
+  );
+}
+
+/** Title header, with the Blank-First "Artwork" overwrite box (cover art has no column of its own). */
+function TitleHeader() {
+  const { library } = useTableContext();
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate">{FIELD_LABELS.title}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1 font-normal text-muted">
+        Art
+        <Checkbox
+          label="Allow Beatport to overwrite existing cover art"
+          title="Allow Beatport to overwrite existing embedded cover art"
+          checked={library.overwrite.artwork}
+          onChange={() => library.toggleOverwrite("artwork")}
+        />
+      </span>
     </span>
   );
 }
@@ -114,8 +156,8 @@ export const columns = helper.columns([
     cell: ({ row }) => <RowCheckbox track={row.original} />,
   }),
   helper.accessor("title", {
-    header: () => <FieldHeader field="title" />,
-    cell: ({ row }) => <FieldCell track={row.original} field="title" />,
+    header: () => <TitleHeader />,
+    cell: ({ row }) => <TitleCell track={row.original} />,
   }),
   helper.accessor("artist", {
     header: () => <FieldHeader field="artist" />,

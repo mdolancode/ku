@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import artwork
 import rollback
 import tag_formats
 from library_scan import build_record
@@ -19,9 +20,12 @@ def _restore_entry(entry: dict[str, Any]) -> dict[str, Any]:
             entry["skipped"] = "file no longer exists"
             return {"filePath": file_path, "ok": False, "error": "File no longer exists", "final": True}
         original = entry["original"]
-        fields = entry.get("changedFields") or list(original)
+        fields = entry["changedFields"] if "changedFields" in entry else list(original)
         audio, kind = tag_formats.open_audio(path)
-        tag_formats.apply_and_save(audio, kind, {f: original[f] for f in fields})
+        pictures = None
+        if entry.get("artworkChanged"):  # restore the exact bytes, or remove art that was added
+            pictures = artwork.pictures_from_json(entry.get("originalPictures") or [])
+        tag_formats.apply_and_save(audio, kind, {f: original[f] for f in fields}, pictures)
         entry["restoredAt"] = rollback.utc_now_iso()
         return {"filePath": file_path, "ok": True, "record": build_record(path)}
     except Exception as error:
