@@ -1,7 +1,7 @@
 import { createColumnHelper, tableFeatures } from "@tanstack/react-table";
 import { createContext, useContext } from "react";
 import type { Library } from "../state/useLibrary";
-import { FIELD_LABELS, type FieldKey, type TextOverwriteField, type Track } from "../types";
+import { FIELD_LABELS, type FieldKey, type Track } from "../types";
 import { ArtworkThumb } from "./ArtworkThumb";
 import { Checkbox } from "./Checkbox";
 import { EditableCell } from "./EditableCell";
@@ -62,22 +62,6 @@ function FieldHeader({ field }: { field: FieldKey }) {
   return <span className="truncate">{FIELD_LABELS[field]}</span>;
 }
 
-/** Header with a checkbox that lets Beatport overwrite existing values in that column. */
-function OverwriteHeader({ field }: { field: TextOverwriteField }) {
-  const { library } = useTableContext();
-  return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate">{FIELD_LABELS[field]}</span>
-      <Checkbox
-        label={`Allow Beatport to overwrite existing ${FIELD_LABELS[field]}`}
-        title={`Allow Beatport to overwrite existing ${FIELD_LABELS[field]} values`}
-        checked={library.overwrite[field]}
-        onChange={() => library.toggleOverwrite(field)}
-      />
-    </span>
-  );
-}
-
 /** Title cell: a 28px cover (or vinyl placeholder for missing art) beside the editable title. */
 function TitleCell({ track }: { track: Track }) {
   const staged = track.stagedArtwork?.url ?? null;
@@ -100,21 +84,14 @@ function TitleCell({ track }: { track: Track }) {
   );
 }
 
-/** Title header, with the Blank-First "Artwork" overwrite box (cover art has no column of its own). */
+/** Cover thumbnail width (px) + the gap between it and the title text in `TitleCell`. */
+const TITLE_TEXT_INSET_PX = 28 + 8;
+
+/** Title header, inset so the label lines up with the title text (not the cover) in the rows below. */
 function TitleHeader() {
-  const { library } = useTableContext();
   return (
-    <span className="flex min-w-0 items-center gap-1.5">
-      <span className="truncate">{FIELD_LABELS.title}</span>
-      <span className="ml-auto flex shrink-0 items-center gap-1 font-normal text-muted">
-        Art
-        <Checkbox
-          label="Allow Beatport to overwrite existing cover art"
-          title="Allow Beatport to overwrite existing embedded cover art"
-          checked={library.overwrite.artwork}
-          onChange={() => library.toggleOverwrite("artwork")}
-        />
-      </span>
+    <span className="block truncate" style={{ paddingLeft: TITLE_TEXT_INSET_PX }}>
+      {FIELD_LABELS.title}
     </span>
   );
 }
@@ -164,19 +141,19 @@ export const columns = helper.columns([
     cell: ({ row }) => <FieldCell track={row.original} field="artist" />,
   }),
   helper.accessor("genre", {
-    header: () => <OverwriteHeader field="genre" />,
+    header: () => <FieldHeader field="genre" />,
     cell: ({ row }) => <FieldCell track={row.original} field="genre" />,
   }),
   helper.accessor("label", {
-    header: () => <OverwriteHeader field="label" />,
+    header: () => <FieldHeader field="label" />,
     cell: ({ row }) => <FieldCell track={row.original} field="label" />,
   }),
   helper.accessor("bpm", {
-    header: () => <OverwriteHeader field="bpm" />,
+    header: () => <FieldHeader field="bpm" />,
     cell: ({ row }) => <FieldCell track={row.original} field="bpm" mono />,
   }),
   helper.accessor("key", {
-    header: () => <OverwriteHeader field="key" />,
+    header: () => <FieldHeader field="key" />,
     cell: ({ row }) => <FieldCell track={row.original} field="key" mono />,
   }),
   helper.accessor("comments", {

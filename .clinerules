@@ -4,7 +4,7 @@
 - **One Problem, Done Well:** Kū is a lightweight, local-first DJ audio metadata editor (MP3, AIFF, FLAC, WAV, M4A). Never add bloated features like cloud sync, user accounts, or proprietary DJ database management (no collection.nml or Rekordbox database writes).
 - **Single-Screen Layout (Zero Settings Menu):** Keep all controls visible in the main 3-zone workspace:
   1. Top Full-Width Bar: DJ Waveform Player (with Play/Pause buttons placed side-by-side directly below the waveform, click-to-scrub, and bar-jump shortcuts) + primary actions (`Folder`, `Match Beatport`, `Write Tags (N pending)`, `Undo`, and a compact 5-theme switcher).
-  2. Center Workspace: Fast multi-select Track Table (`@tanstack/react-table`) with inline cell editing, a contextual floating batch-edit bar when 2+ rows are selected, column-header checkboxes to toggle field overwrites, and a per-row `Override Comments` checkbox.
+  2. Center Workspace: Fast multi-select Track Table (`@tanstack/react-table`) with inline cell editing, a contextual floating batch-edit bar when 2+ rows are selected, and a per-row `Override Comments` checkbox. No overwrite checkboxes in column headers.
   3. Right Sidebar: Collapsible Preset & Custom Tag Chip Panel (`Set Time`, `Energy`, `Vibe`) with inline `+ Add Tag` / `+ Add Category` controls.
   Never create a separate Settings modal or audio-device picker (always route playback through the OS default audio output).
 - **First-Launch & Auto-Scan Flow:** On initial launch (when no folder is saved), display a clean folder dropzone / picker modal. On all subsequent launches, automatically scan the remembered music folder for newly added files and highlight them at the top.
@@ -13,7 +13,7 @@
 ## Data Safety & Tagging Rules
 - **Explicit Staged Writes Only:** Never modify audio files on disk automatically. All inline edits, batch edits, Beatport matches, and tag chips must update a staged/dirty state first and only write to disk when the user explicitly clicks `Write Tags`.
 - **Non-Destructive Backup / Undo:** Always snapshot original file metadata to a local JSON rollback log before writing changes to disk so `Undo` restores previous tags cleanly.
-- **Blank-First Protection:** Beatport enrichment only populates empty/missing fields by default unless the user explicitly checks the column/field header to allow overwriting existing tags.
+- **Blank-First Protection:** Beatport enrichment only populates empty/missing fields by default unless the user explicitly checks an individual field's checkbox in the `BeatportDrawer` diff inspector to overwrite an existing value for that track (blank fields start checked, populated fields start unchecked).
 - **Universal Comments Tagging:** Preset and custom vibe/energy chips write bracketed tags (e.g., `[Warmup] [Hypnotic]`) to the standard `Comments` tag. Default behavior is **append-only** (preserving existing notes); only replace `Comments` when a track's explicit `Override Comments` checkbox is checked.
 
 ## Code Quality & Architecture

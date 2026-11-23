@@ -107,7 +107,7 @@ export function TrackTable({ library, tracks, loading, hasFolder }: TrackTablePr
               <div
                 key={group.id}
                 role="row"
-                className="sticky top-0 z-10 grid items-center gap-x-2 border-b border-line bg-surface px-2 text-xs font-semibold"
+                className="sticky top-0 z-10 grid items-center gap-x-2 border-b border-l-2 border-b-line border-l-transparent bg-surface px-2 text-xs font-semibold"
                 style={{ gridTemplateColumns: GRID_COLUMNS, height: ROW_HEIGHT }}
               >
                 {group.headers.map((header) => (

@@ -18,13 +18,7 @@ interface BeatportDiffTableProps {
   onToggle: (field: DiffField) => void;
 }
 
-function blockedReason(field: DiffField): string {
-  return field === "artwork"
-    ? "File already has cover art. Tick Art in the Track Title header to allow replacing it."
-    : "File already has a value. Tick this column's header checkbox to allow overwriting.";
-}
-
-/** Current file value vs Beatport value per field; blank-first rules decide what can be ticked. */
+/** Current file value vs Beatport value per field. Blank fields start ticked; filled ones start unticked. */
 export function BeatportDiffTable({ rows, chosen, onToggle }: BeatportDiffTableProps) {
   return (
     <div className="overflow-hidden rounded-md border border-line text-xs">
@@ -34,7 +28,7 @@ export function BeatportDiffTable({ rows, chosen, onToggle }: BeatportDiffTableP
         <span>Current File Tags</span>
         <span>Beatport Match</span>
       </div>
-      {rows.map(({ field, current, suggested, allowed, differs }) => {
+      {rows.map(({ field, current, suggested, blank, differs }) => {
         const shown = field === "artwork" ? (suggested ? "500x500 cover" : "") : suggested;
         return (
           <div key={field} className={`${GRID} border-b border-line last:border-b-0`}>
@@ -42,9 +36,9 @@ export function BeatportDiffTable({ rows, chosen, onToggle }: BeatportDiffTableP
               type="checkbox"
               aria-label={`Update ${LABELS[field]}`}
               checked={chosen.has(field)}
-              disabled={!allowed || !differs}
+              disabled={!differs}
               onChange={() => onToggle(field)}
-              title={allowed ? undefined : blockedReason(field)}
+              title={blank || !differs ? undefined : "File already has a value. Tick to overwrite it."}
               className="size-3.5 accent-accent disabled:opacity-40"
             />
             <span className="truncate">{LABELS[field]}</span>

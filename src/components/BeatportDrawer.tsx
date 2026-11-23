@@ -2,7 +2,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { resolveTrack, rowKey, stagingFor, type DiffField } from "../lib/beatportDiff";
 import { useBeatportLookup } from "../state/useBeatportLookup";
-import type { OverwriteFlags, StagedArtwork, Track, TrackFields } from "../types";
+import type { StagedArtwork, Track, TrackFields } from "../types";
 import { BeatportCandidates } from "./BeatportCandidates";
 import { BeatportCoverCompare } from "./BeatportCoverCompare";
 import { BeatportDiffTable } from "./BeatportDiffTable";
@@ -13,13 +13,12 @@ interface BeatportDrawerProps {
   tracks: readonly Track[];
   /** The track whose match is shown first. */
   activeId: string | null;
-  overwrite: OverwriteFlags;
   /** Stages tag values and/or a cover for one track. Never writes to disk. */
   onApply: (id: string, patch: Partial<TrackFields>, artwork?: StagedArtwork) => void;
   onClose: () => void;
 }
 
-export function BeatportDrawer({ tracks, activeId, overwrite, onApply, onClose }: BeatportDrawerProps) {
+export function BeatportDrawer({ tracks, activeId, onApply, onClose }: BeatportDrawerProps) {
   const { lookups, loading, progress, error, rerun } = useBeatportLookup(tracks);
   const [focusId, setFocusId] = useState(() => tracks.find((t) => t.id === activeId)?.id ?? tracks[0]?.id);
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -34,9 +33,9 @@ export function BeatportDrawer({ tracks, activeId, overwrite, onApply, onClose }
     () =>
       tracks.map((t) => ({
         track: t,
-        ...resolveTrack(t, lookups[t.id]?.candidates ?? [], picked[t.id], overwrite, flipped),
+        ...resolveTrack(t, lookups[t.id]?.candidates ?? [], picked[t.id], flipped),
       })),
-    [tracks, lookups, picked, overwrite, flipped],
+    [tracks, lookups, picked, flipped],
   );
   const current = resolved.find((r) => r.track.id === track?.id);
   const stagedTotal = resolved.reduce((sum, r) => sum + r.chosen.length, 0);
@@ -73,14 +72,13 @@ export function BeatportDrawer({ tracks, activeId, overwrite, onApply, onClose }
   const apply = () => {
     for (const { track: t, chosen } of resolved) {
       if (chosen.length === 0) continue;
-      const { patch, artwork } = stagingFor(chosen, overwrite.artwork && t.hasArtwork);
+      const { patch, artwork } = stagingFor(chosen);
       onApply(t.id, patch, artwork);
     }
     onClose();
   };
 
   const candidate = current?.candidate ?? null;
-  const artRow = current?.rows.find((r) => r.field === "artwork");
   const chosenFields = new Set<DiffField>(current?.chosen.map((r) => r.field));
 
   return (
@@ -138,7 +136,7 @@ export function BeatportDrawer({ tracks, activeId, overwrite, onApply, onClose }
               track={track}
               beatportCover={candidate.artworkUrl}
               willStage={chosenFields.has("artwork")}
-              protectedByBlankFirst={track.hasArtwork && !overwrite.artwork}
+              hasExisting={track.hasArtwork}
             />
             <div className="space-y-2 px-3">
               {!current.confident && (
@@ -147,9 +145,9 @@ export function BeatportDrawer({ tracks, activeId, overwrite, onApply, onClose }
                 </p>
               )}
               <BeatportDiffTable rows={current.rows} chosen={chosenFields} onToggle={toggle} />
-              {artRow && !artRow.allowed && artRow.differs && (
-                <p className="text-[11px] text-muted">Existing cover art is protected (Blank-First).</p>
-              )}
+              <p className="text-[11px] text-muted">
+                Blank fields are ticked automatically. Tick a filled field to overwrite it for this track.
+              </p>
             </div>
             {candidates.length > 1 && (
               <div className="space-y-1 px-3">

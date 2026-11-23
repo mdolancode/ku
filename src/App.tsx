@@ -91,7 +91,6 @@ export default function App() {
           <BeatportDrawer
             tracks={beatportTracks}
             activeId={library.activeId}
-            overwrite={library.overwrite}
             onApply={applyTrackPatch}
             onClose={() => setBeatportOpen(false)}
           />

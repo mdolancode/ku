@@ -67,6 +67,9 @@ export function usePlayback(
       surfer.on("finish", () => setPlaying(false)),
       surfer.on("timeupdate", (time) => setPosition(time)),
       surfer.on("ready", (length) => {
+        // Render the progress cursor at the far left for the newly loaded track.
+        surfer.seekTo(0);
+        setPosition(0);
         setDuration(length);
         setStatus("ready");
       }),
@@ -96,6 +99,9 @@ export function usePlayback(
   useEffect(() => {
     const surfer = surferRef.current;
     if (!surfer) return;
+    // Reset the previous track's playhead before loading, so the cursor can't stay stuck at 100%.
+    surfer.stop();
+    surfer.seekTo(0);
     setPlaying(false);
     setPosition(0);
     if (filePath === null) {

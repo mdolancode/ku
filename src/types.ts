@@ -60,33 +60,15 @@ export interface StagedArtwork {
   overwrite: boolean;
 }
 
-/** Fields that have a "allow Beatport to overwrite" checkbox (Artwork is not a text column). */
-export type OverwriteField = "genre" | "label" | "bpm" | "key" | "artwork";
-
-export const OVERWRITE_FIELDS: readonly OverwriteField[] = ["genre", "label", "bpm", "key", "artwork"];
-
-/** The overwrite fields that are editable tag columns. */
-export type TextOverwriteField = Exclude<OverwriteField, "artwork">;
-
-export const TEXT_OVERWRITE_FIELDS: readonly TextOverwriteField[] = ["genre", "label", "bpm", "key"];
-
-export type OverwriteFlags = Record<OverwriteField, boolean>;
-
 /**
- * Blank-First Protection: every overwrite checkbox starts UNCHECKED, so Beatport
- * enrichment only fills empty fields until the user ticks a column header.
+ * Tag fields Beatport enrichment can fill (cover art is handled separately).
+ * Blank-First Protection: in the Beatport diff inspector, blank fields start
+ * checked and populated fields start unchecked; the user can tick any one of
+ * them per track to overwrite it.
  */
-export const DEFAULT_OVERWRITE: Readonly<OverwriteFlags> = Object.freeze({
-  genre: false,
-  label: false,
-  bpm: false,
-  key: false,
-  artwork: false,
-});
+export type MatchField = "genre" | "label" | "bpm" | "key";
 
-export function isOverwriteField(field: FieldKey): field is TextOverwriteField {
-  return (TEXT_OVERWRITE_FIELDS as readonly string[]).includes(field);
-}
+export const MATCH_FIELDS: readonly MatchField[] = ["genre", "label", "bpm", "key"];
 
 /** Accepts values like `124`, `128.5`. */
 export const BPM_PATTERN = /^\d{2,3}(\.\d{1,2})?$/;

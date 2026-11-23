@@ -9,8 +9,8 @@ interface BeatportCoverCompareProps {
   beatportCover: string;
   /** Whether the Artwork row will be staged (drives the status line). */
   willStage: boolean;
-  /** The file has a cover and the Artwork overwrite box is unticked. */
-  protectedByBlankFirst: boolean;
+  /** The file already has an embedded cover (staging replaces it, so it starts unticked). */
+  hasExisting: boolean;
 }
 
 /** Current embedded cover next to the Beatport cover (loaded from Beatport's 500x500 CDN image). */
@@ -18,14 +18,16 @@ export function BeatportCoverCompare({
   track,
   beatportCover,
   willStage,
-  protectedByBlankFirst,
+  hasExisting,
 }: BeatportCoverCompareProps) {
   const note = !beatportCover
     ? "Beatport has no cover for this match."
-    : protectedByBlankFirst
-      ? "This file already has a cover. Tick Art in the Track Title header to allow replacing it."
-      : willStage
-        ? "This cover will be staged and embedded on Write Tags."
+    : willStage
+      ? hasExisting
+        ? "This cover will replace the existing one when you click Write Tags."
+        : "This cover will be staged and embedded on Write Tags."
+      : hasExisting
+        ? "This file already has a cover. Tick Artwork below to replace it."
         : "Cover not selected.";
   return (
     <section aria-label="Cover art comparison" className="px-3">

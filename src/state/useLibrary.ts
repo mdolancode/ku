@@ -3,10 +3,7 @@ import type { EngineRecord, FileUpdate } from "../lib/engine";
 import { appendTag, formatTag } from "../lib/comments";
 import {
   FIELD_KEYS,
-  DEFAULT_OVERWRITE,
   type FieldKey,
-  type OverwriteField,
-  type OverwriteFlags,
   type StagedArtwork,
   type Track,
   type TrackFields,
@@ -35,7 +32,6 @@ export interface SelectModifiers {
  */
 export function useLibrary() {
   const [core, setCore] = useState<LibraryCore>(EMPTY_CORE);
-  const [overwrite, setOverwrite] = useState<OverwriteFlags>({ ...DEFAULT_OVERWRITE });
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [activeId, setActiveId] = useState<string | null>(null);
   const anchorRef = useRef<string | null>(null);
@@ -172,10 +168,6 @@ export function useLibrary() {
     [patchTracks],
   );
 
-  const toggleOverwrite = useCallback((field: OverwriteField) => {
-    setOverwrite((prev) => ({ ...prev, [field]: !prev[field] }));
-  }, []);
-
   /** Explicit user-typed batch values overwrite on the selected rows; blanks are ignored. */
   const applyBatch = useCallback(
     (patch: Partial<TrackFields>) => {
@@ -219,7 +211,6 @@ export function useLibrary() {
     activeId,
     selectedIds,
     targetTracks,
-    overwrite,
     pendingCount,
     isFieldDirty,
     loadLibrary,
@@ -231,7 +222,6 @@ export function useLibrary() {
     clearSelection,
     setField,
     setOverrideComments,
-    toggleOverwrite,
     applyBatch,
     applyTrackPatch,
     applyTag,

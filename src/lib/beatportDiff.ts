@@ -1,9 +1,8 @@
 import type { BeatportCandidate } from "./engine";
 import {
-  TEXT_OVERWRITE_FIELDS,
-  type OverwriteFlags,
+  MATCH_FIELDS,
+  type MatchField,
   type StagedArtwork,
-  type TextOverwriteField,
   type Track,
   type TrackFields,
 } from "../types";
@@ -11,34 +10,25 @@ import {
 /** Below this score a top match is shown but nothing is pre-ticked for staging. */
 export const CONFIDENT_SCORE = 70;
 
-export type DiffField = TextOverwriteField | "artwork";
+export type DiffField = MatchField | "artwork";
 
 export interface DiffRow {
   field: DiffField;
   current: string;
   suggested: string;
-  /** Blank-First: the file is blank, or the user ticked this field's overwrite box. */
-  allowed: boolean;
+  /** The file has nothing in this field (for artwork: no embedded cover). */
+  blank: boolean;
   differs: boolean;
 }
 
-/**
- * Blank-First Protection: Beatport only fills blanks unless the matching
- * overwrite checkbox is ticked. For cover art, "blank" means the file has no
- * embedded cover on disk (`hasArtwork` is false).
- */
-export function canUpdate(current: string, overwriteAllowed: boolean): boolean {
-  return current.trim() === "" || overwriteAllowed;
-}
-
-export function buildRows(track: Track, candidate: BeatportCandidate | null, overwrite: OverwriteFlags): DiffRow[] {
-  const rows: DiffRow[] = TEXT_OVERWRITE_FIELDS.map((field) => {
+export function buildRows(track: Track, candidate: BeatportCandidate | null): DiffRow[] {
+  const rows: DiffRow[] = MATCH_FIELDS.map((field) => {
     const suggested = candidate?.[field] ?? "";
     return {
       field,
       current: track[field],
       suggested,
-      allowed: canUpdate(track[field], overwrite[field]),
+      blank: track[field].trim() === "",
       // An empty Beatport value never counts as a change (it would blank the tag).
       differs: suggested !== "" && suggested !== track[field],
     };
@@ -48,7 +38,7 @@ export function buildRows(track: Track, candidate: BeatportCandidate | null, ove
     field: "artwork",
     current: track.hasArtwork ? "Embedded cover" : "",
     suggested: url,
-    allowed: !track.hasArtwork || overwrite.artwork,
+    blank: !track.hasArtwork,
     differs: url !== "" && url !== track.stagedArtwork?.url,
   });
   return rows;
@@ -57,9 +47,11 @@ export function buildRows(track: Track, candidate: BeatportCandidate | null, ove
 export const rowKey = (trackId: string, field: DiffField) => `${trackId}|${field}`;
 
 /**
- * Rows that will be staged. A row can only be on when blank-first allows it and it
- * differs. It starts on when the match is `confident` (high score, or picked by the
- * user) and off otherwise; `flipped` holds the rows the user toggled away from that.
+ * Rows that will be staged. Blank-First Protection: a row starts ticked only when
+ * the match is `confident` (high score, or picked by the user), the file's field is
+ * blank, and Beatport's value differs. Populated fields start unticked. `flipped`
+ * holds the rows the user toggled away from that default, so any single field can
+ * be ticked to overwrite it (or unticked to skip it) for that track.
  */
 export function chosenRows(
   trackId: string,
@@ -68,9 +60,9 @@ export function chosenRows(
   confident: boolean,
 ): DiffRow[] {
   return rows.filter((r) => {
-    if (!r.allowed || !r.differs) return false;
-    const toggled = flipped.has(rowKey(trackId, r.field));
-    return confident ? !toggled : toggled;
+    if (!r.differs) return false;
+    const startsOn = confident && r.blank;
+    return startsOn !== flipped.has(rowKey(trackId, r.field));
   });
 }
 
@@ -79,11 +71,12 @@ export interface TrackStaging {
   artwork?: StagedArtwork;
 }
 
-export function stagingFor(chosen: readonly DiffRow[], overwriteArtwork: boolean): TrackStaging {
+export function stagingFor(chosen: readonly DiffRow[]): TrackStaging {
   const patch: Partial<TrackFields> = {};
   let artwork: StagedArtwork | undefined;
   for (const row of chosen) {
-    if (row.field === "artwork") artwork = { url: row.suggested, overwrite: overwriteArtwork };
+    // A cover on a file that already has one is only staged when the user ticked it, so it replaces.
+    if (row.field === "artwork") artwork = { url: row.suggested, overwrite: !row.blank };
     else patch[row.field] = row.suggested;
   }
   return { patch, artwork };
@@ -95,7 +88,7 @@ export function trackQuery(track: Track): { id: string; title: string; artist: s
 
 export interface Resolved {
   candidate: BeatportCandidate | null;
-  /** High score, or the user picked this candidate: rows start ticked. */
+  /** High score, or the user picked this candidate: blank fields start ticked. */
   confident: boolean;
   rows: DiffRow[];
   chosen: DiffRow[];
@@ -106,11 +99,10 @@ export function resolveTrack(
   track: Track,
   candidates: readonly BeatportCandidate[],
   pickedId: string | undefined,
-  overwrite: OverwriteFlags,
   flipped: ReadonlySet<string>,
 ): Resolved {
   const candidate = candidates.find((c) => c.beatportId === pickedId) ?? candidates[0] ?? null;
   const confident = candidate !== null && (pickedId !== undefined || candidate.score >= CONFIDENT_SCORE);
-  const rows = buildRows(track, candidate, overwrite);
+  const rows = buildRows(track, candidate);
   return { candidate, confident, rows, chosen: chosenRows(track.id, rows, flipped, confident) };
 }
